@@ -53,12 +53,15 @@ kitsu_houdini_plugin/                # the plugin folder (added to $HOUDINI_PATH
         collapsible_section.py      # collapsible header used for each panel section
         kitsu_api.py                # wraps vendored gazu for login/tasks/comments
         houdini_scene.py            # scene path, viewport capture, background images, bookmarks
+        houdini_capture.py          # Publish Capture host: flipbook frames, camera, Audio panel sound
         task_detection.py           # resolves asset/shot task from folder structure
         shelf integration           # see toolbar/kitsu_houdini_plugin.shelf
-        publish_capture.py          # "Publish Capture" shelf tool: full-scene video export + Kitsu upload
-        capture_dialog.py           # status/comment dialog shown before a Publish Capture export
+        publish_capture.py          # "Publish Capture" shelf tool: checks, dialog, capture job
+        capture_ui.py               # Publish Capture dialog (shared by the Qt plugins)
+        capture_job.py              # render -> audio -> encode -> Kitsu steps (shared by all plugins)
+        capture_burnins.py          # studio-editable burn-in text/look for Publish Capture
+        ffmpeg_encode.py            # frames + audio + burn-ins -> H.264 MP4 via ffmpeg (shared)
         capture_naming.py           # studio review-file naming convention for Publish Capture
-        video_export.py             # PNG sequence -> H.264 MP4 via ffmpeg
         settings.py                 # persists server URL / email / project id / collapsed sections
         versioning.py               # parses "_v###" filename versions
         annotations.py              # renders Kitsu drawovers (Fabric.js shapes) locally
@@ -386,29 +389,53 @@ the scene's fps if the production doesn't define one.
 
 ### Publish Capture: full-scene video export
 
-The Publish button above exports a single frame. For a full-scene H.264
-MP4 of your current playback range, published to Kitsu as a new
-revision, click **Publish Capture** on the **Kitsu** shelf tab.
+The Publish button above exports a single frame. For an H.264 MP4 of a
+frame range, published to Kitsu as a new revision, click **Publish
+Capture** on the **Kitsu** shelf tab.
 
 1. **Requirements**: the panel must already be open, logged in, and have
    a task detected (Publish Capture reuses that state rather than asking
-   you to log in again), and the scene must be saved. **`ffmpeg` must be
-   on your system PATH** — Houdini's own flipbook writes an image
-   sequence, not a video file directly, so this renders a PNG sequence
-   via a flipbook and encodes it with `ffmpeg`. Most studios already have
-   `ffmpeg` installed for exactly this; if it's missing, the error
-   message says so explicitly. Get it from
-   [ffmpeg.org](https://ffmpeg.org/) if you don't have it.
-2. A small dialog asks for a **task status** and a **comment**, the same
-   two fields the panel's own Publish section asks for.
-3. The full current playback range is captured at the scene's frame
-   rate, encoded to H.264, and saved locally, then **published to Kitsu
-   as a new revision** on the detected task with the status/comment from
-   the dialog — the video shows up in the task's version history exactly
-   like the single-frame Publish button's PNG does. If the upload itself
-   fails (e.g. a dropped connection), the video stays on disk and the
-   error message says exactly where, so nothing is lost — only the
-   exported file is deleted or wasted.
+   you to log in again), the scene must be saved, and a Scene Viewer
+   must be open. **No ffmpeg install is needed**: the plugin uses the
+   ffmpeg set in the panel's **ffmpeg** field (an executable or its
+   folder), else the `ffmpeg` on the system PATH, else Houdini's own
+   bundled `hffmpeg` (H.264 via OpenH264). A setting that points at a
+   missing or unusable ffmpeg is reported as an error rather than
+   silently replaced.
+2. The **Publish Capture** dialog shows:
+   - **Status** and **Comment**, as in the panel's own Publish section.
+   - **Frames**: start/end, filled in from the playback range;
+     **Scene Range** resets them.
+   - What will be captured: the camera, resolution, fps, color, audio
+     and encoder.
+   - **Create burn-ins**: a bar at the bottom of the video with the file
+     name on the left and a frame counter (`1012 / 1100`) on the right.
+     Edit `capture_burnins.py` to change the text, font or look.
+   - The output file name, and a warning when this version is already
+     on Kitsu.
+3. **Camera**: the camera the viewport looks through; if it looks
+   through none and the scene has exactly one camera in `/obj`, that
+   one; otherwise the viewport as framed. With a camera, frames use the
+   camera's own resolution (`resx`/`resy`); without one, the viewport's
+   pixel size. Frames are flipbooked, so they look like the viewport
+   (shading, display options, its color correction / OCIO view); the
+   reference grid is hidden for the capture and handles/guides are left
+   out. Your view, current frame and grid are put back afterwards.
+4. **Audio**: the Audio panel's sound file is included, cut to the
+   captured range and kept in sync using the panel's sync frame and
+   offset (Timeline mode, "Audio Files" source). WAV is read directly;
+   other formats are decoded with ffmpeg. CHOP audio isn't mixed down,
+   so such a capture has no sound.
+5. **Overwrite**: if the local file or a Kitsu preview with the same
+   revision already exists, you're asked first. Confirming replaces the
+   local file and deletes the old Kitsu preview (and its drawovers)
+   only after the new video encoded successfully.
+6. The dialog then shows the current step and a progress bar
+   (rendering frame N / total, mixing audio, encoding, uploading) with a
+   **Cancel** button; once the upload has started it can't be pulled
+   back. It ends with the result (and **Open Folder**). If the upload
+   fails, the video stays on disk and the message says where. The
+   panel's comments refresh to show the new revision.
 
 **Output**: saved as `<scene folder>/capture/<name>.mp4`. The file name
 follows:
@@ -431,7 +458,7 @@ separate first/last name set.
 Naming conventions are one of the most studio-specific parts of a
 pipeline, so this is kept in its own small function — swap
 `capture_naming.py`'s `build_capture_filename` if yours differs, without
-touching the render/encode/upload logic in `publish_capture.py`.
+touching the render/encode/upload logic.
 
 ### Drawover rendering limitations
 

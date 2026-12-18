@@ -18,7 +18,6 @@ rendering) stays host-agnostic:
 
 import glob
 import os
-import re
 import shutil
 import tempfile
 
@@ -54,7 +53,7 @@ def playback_start():
 
 def playback_range():
     """(start, end) frames of the current playback range, inclusive —
-    what a full-scene capture (see capture_viewport_sequence) covers."""
+    the default range of a Publish Capture (see houdini_capture)."""
     start, end = hou.playbar.playbackRange()
     return int(start), int(end)
 
@@ -114,47 +113,6 @@ def capture_viewport(target_path):
         shutil.rmtree(capture_dir, ignore_errors=True)
 
     return target_path
-
-
-def capture_viewport_sequence(directory, start_frame, end_frame):
-    """Flipbook the active viewport over [start_frame, end_frame] as a PNG
-    sequence into `directory`, for encoding into a full-scene video (see
-    video_export.encode_h264_mp4).
-
-    Returns (pattern, first_frame_number, frame_count): `pattern` is a
-    printf-style ('%0Nd') path ffmpeg can consume directly. The exact
-    zero-padding Houdini's flipbook writes isn't asserted upfront —
-    instead the produced files are inspected after the fact and the
-    pattern built to match, mirroring the Maya version's same defensive
-    approach (not depending on flipbook naming behavior holding true
-    across Houdini versions).
-    """
-    viewer = _scene_viewer()
-    viewport = viewer.curViewport()
-
-    output_pattern = os.path.join(directory, "capture.$F4.png")
-    settings = viewer.flipbookSettings().stash()
-    settings.output(output_pattern)
-    settings.frameRange((start_frame, end_frame))
-    settings.outputToMPlay(False)
-    viewer.flipbook(viewport, settings)
-
-    produced = sorted(glob.glob(os.path.join(directory, "capture.*")))
-    if not produced:
-        raise HoudiniSceneError(
-            "Flipbook produced no frames — make sure a Scene Viewer pane "
-            "tab is visible and the playback range is valid."
-        )
-
-    match = re.search(r"\.(\d+)\.(\w+)$", os.path.basename(produced[0]))
-    if not match:
-        raise HoudiniSceneError(
-            f"Unexpected flipbook output file name: {os.path.basename(produced[0])!r}"
-        )
-    first_number_str, ext = match.groups()
-    padding = len(first_number_str)
-    pattern = os.path.join(directory, f"capture.%0{padding}d.{ext}")
-    return pattern, int(first_number_str), len(produced)
 
 
 def _bg_view_for_viewport(viewport):

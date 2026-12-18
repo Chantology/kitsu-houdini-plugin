@@ -372,6 +372,18 @@ class KitsuPanel(QWidget):
         form.addRow("Project ID", self.project_id_edit)
         form.addRow("API token", self.token_edit)
 
+        self.ffmpeg_edit = QLineEdit()
+        self.ffmpeg_edit.setPlaceholderText("Optional: PATH, then Houdini's hffmpeg")
+        self.ffmpeg_edit.setToolTip(
+            "ffmpeg used by Publish Capture: an ffmpeg executable or its "
+            "folder. Leave blank to use the ffmpeg on the system PATH, or "
+            "Houdini's own bundled hffmpeg when there is none."
+        )
+        self.ffmpeg_edit.editingFinished.connect(
+            lambda: settings.save_ffmpeg_path(self.ffmpeg_edit.text().strip())
+        )
+        form.addRow("ffmpeg", self.ffmpeg_edit)
+
         self.user_welcome_label = QLabel("")
         self.user_welcome_label.setAlignment(Qt.AlignHCenter)
         self.user_welcome_label.setStyleSheet("font-weight: bold;")
@@ -796,6 +808,7 @@ class KitsuPanel(QWidget):
         self.email_edit.setText(values["email"])
         self.project_id_edit.setText(values["project_id"])
         self.token_edit.setText(values["api_token"])
+        self.ffmpeg_edit.setText(settings.load_ffmpeg_path())
 
     def _save_settings(self):
         settings.save(
@@ -2107,6 +2120,12 @@ class KitsuPanel(QWidget):
                 "The publish succeeded, but some additional images could "
                 f"not be uploaded (still queued to retry):\n{details}",
             )
+        self._load_comments()
+
+    def after_capture_published(self):
+        """Called by Publish Capture once its video is on Kitsu: show the
+        new revision in the comments list."""
+        self._set_status("Capture published to Kitsu.")
         self._load_comments()
 
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Adds a "Kitsu" shelf tab with two buttons — the closest Houdini
-     equivalent of the Maya version's "Kitsu/Zou" menu:
+     equivalent of the Maya version's "Kitsu" menu:
        - "Kitsu" opens the panel as a small floating window the artist can
          drag wherever suits them, INCLUDING onto a pane to dock it as a
          tab if they want. This is a deliberate product decision from
@@ -79,9 +79,11 @@
          top-level window from inside a toolbar button's own event
          dispatch being a plausible (if unproven) route to the
          stale-relayout glitch above.
-       - "Publish Capture" exports a full-scene H.264 MP4 of the current
-         playback range and publishes it to Kitsu as a new revision,
-         reusing the open panel's already-resolved login/task state. -->
+       - "Publish Capture" opens the capture dialog (status, comment,
+         frame range, burn-ins), flipbooks the range to an H.264 MP4 with
+         the Audio panel's sound and publishes it to Kitsu as a new
+         revision, reusing the open panel's already-resolved login/task
+         state. -->
 <shelfDocument>
   <toolshelf name="kitsu_houdini_plugin" label="Kitsu">
     <memberTool name="kitsu_open_panel"/>
@@ -243,39 +245,18 @@ else:
   </tool>
 
   <tool name="kitsu_publish_capture" label="Publish Capture" icon="kitsu_houdini_plugin">
-    <helpText>Export a full-scene video capture and publish it to Kitsu as a new revision</helpText>
+    <helpText>Capture a frame range as a video and publish it to Kitsu as a new revision</helpText>
     <script scriptType="python"><![CDATA[
 import hou
 
 from kitsu_houdini_plugin import panel, publish_capture
 
-active_panel = panel.get_active_panel()
 try:
-    publish_capture.ensure_ready(active_panel)
+    publish_capture.show_dialog(panel.get_active_panel(), parent=hou.qt.mainWindow())
 except publish_capture.PublishCaptureError as exc:
     hou.ui.displayMessage(str(exc), title="Kitsu")
-else:
-    try:
-        statuses = active_panel.session.all_task_statuses(active_panel.project)
-    except Exception as exc:
-        hou.ui.displayMessage(f"Could not load task statuses: {exc}", title="Kitsu")
-    else:
-        from kitsu_houdini_plugin.capture_dialog import prompt_for_status_and_comment
-
-        prompted = prompt_for_status_and_comment(statuses, parent=hou.qt.mainWindow())
-        if prompted is not None:
-            task_status, comment = prompted
-            try:
-                output_path = publish_capture.run(active_panel, task_status, comment)
-            except publish_capture.PublishCaptureError as exc:
-                hou.ui.displayMessage(str(exc), title="Kitsu")
-            except Exception as exc:
-                hou.ui.displayMessage(f"Capture export failed: {exc}", title="Kitsu")
-            else:
-                hou.ui.displayMessage(
-                    f"Capture published to Kitsu and saved to:\n{output_path}",
-                    title="Kitsu",
-                )
+except Exception as exc:
+    hou.ui.displayMessage(f"Publish Capture failed: {exc}", title="Kitsu")
 ]]></script>
   </tool>
 </shelfDocument>

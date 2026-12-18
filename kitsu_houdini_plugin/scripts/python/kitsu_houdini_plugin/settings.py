@@ -29,6 +29,18 @@ def save(values):
     settings.sync()
 
 
+def load_ffmpeg_path():
+    """The ffmpeg executable (or its folder) set for Publish Capture, or ""
+    to use the system PATH and then Houdini's own hffmpeg."""
+    return QSettings(_ORG, _APP).value("ffmpeg_path", "") or ""
+
+
+def save_ffmpeg_path(path):
+    settings = QSettings(_ORG, _APP)
+    settings.setValue("ffmpeg_path", path)
+    settings.sync()
+
+
 def load_section_collapsed(name):
     settings = QSettings(_ORG, _APP)
     # Defaults to collapsed (True) so a floating window starts small and
